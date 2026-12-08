@@ -43,6 +43,8 @@ idf_component_register(
         "nofrendo/src/esp32/mipi_gfx.c"
         "nofrendo/src/esp32/video_audio.c"
         "nofrendo/src/esp32/kbdcontroller.c"
+        "nofrendo/src/esp32/settings.c"
+        "nofrendo/src/esp32/gamepad.c"
 
         "nofrendo/src/cpu/dis6502.c"
         "nofrendo/src/cpu/nes6502.c"
@@ -89,6 +91,9 @@ idf_component_register(
         "nofrendo/src/mappers/mapvrc.c"
 	PRIV_REQUIRES
 		badge-bsp
+		esp_timer
+		badge_hid
+		esp_mm
 		esp_driver_jpeg
 		esp_lcd
 		fatfs
@@ -108,3 +113,6 @@ idf_component_register(
 		"nofrendo/src/cpu"
 		"common"
 )
+# nofrendo defines its own bool type, which C23 (the default of the
+# ESP-IDF 6 compiler) no longer allows: build the C sources as C17.
+target_compile_options(${COMPONENT_LIB} PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu17>)

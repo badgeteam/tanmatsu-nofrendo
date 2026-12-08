@@ -14,6 +14,8 @@
 // limitations under the License.
 
 #include "kbdcontroller.h"
+#include "gamepad.h"
+#include "settings.h"
 #include "bsp/device.h"
 #include "bsp/input.h"
 #include "bsp/display.h"
@@ -36,6 +38,7 @@ static QueueHandle_t input_event_queue = NULL;
 
 // #define DELAY() asm("nop; nop; nop; nop;nop; nop; nop; nop;nop; nop; nop; nop;nop; nop; nop; nop;")
 
+// Loaded from NVS by kbdLoadSettings()
 static int  volume = 60;
 static int  bright = 100;
 // static int  bright;
@@ -158,25 +161,37 @@ int getBright() {
 int incBright() {
     if (bright < 100) bright+=5;
     printf("Brightness: %d\r\n", bright);
+    settings_set_int("bright", bright);
     return bright;
 }
 
 int decBright() {
     if (bright > 5) bright-=5;
     printf("Brightness: %d\r\n", bright);
+    settings_set_int("bright", bright);
     return bright;
 }
 
 int incVolume() {
     if (volume < 100) volume += 5;
     printf("Volume: %d\r\n", volume);
+    settings_set_int("volume", volume);
     return volume;
 }
 
 int decVolume() {
     if (volume > 0) volume -= 5;
     printf("Volume: %d\r\n", volume);
+    settings_set_int("volume", volume);
     return volume;
+}
+
+void kbdLoadSettings(void) {
+    volume = settings_get_int("volume", volume);
+    bright = settings_get_int("bright", bright);
+    // Keep values from another build within the range
+    if (volume < 0 || volume > 100) volume = 60;
+    if (bright < 5 || bright > 100) bright = 100;
 }
 
 int getVolume() {
@@ -293,6 +308,7 @@ int kbdReadInput() {
             }
             case INPUT_EVENT_TYPE_SCANCODE: {
                 keys_pressed[key_code & 0x7f] = (key_code & 0x80) ? false : true;
+                break;
             }
             case INPUT_EVENT_TYPE_ACTION: {
                 switch (event.args_action.type) {
@@ -319,7 +335,22 @@ int kbdReadInput() {
                 break;
         }
     }
-    return kbToControllerState(keys_pressed);
+    int b2b1 = kbToControllerState(keys_pressed);
+
+    // A USB gamepad works next to the keyboard: both are active low
+    gamepad_buttons_t pad;
+    if (gamepad_read(&pad)) {
+        if (pad.up) b2b1 &= ~PSX_UP;
+        if (pad.down) b2b1 &= ~PSX_DOWN;
+        if (pad.left) b2b1 &= ~PSX_LEFT;
+        if (pad.right) b2b1 &= ~PSX_RIGHT;
+        if (pad.a) b2b1 &= ~A_BUTTON;
+        if (pad.b) b2b1 &= ~B_BUTTON;
+        if (pad.select) b2b1 &= ~PSX_SELECT;
+        if (pad.start) b2b1 &= ~PSX_START;
+        if (pad.menu_pressed) showMenu = !showMenu;
+    }
+    return b2b1;
 }
 
 void kbdControllerInit() {

@@ -17,8 +17,10 @@
 #include "freertos/idf_additions.h"
 #include "freertos/projdefs.h"
 #include "hal/lcd_types.h"
+#include "gamepad.h"
 #include "help.h"
 #include "icons.h"
+#include "kbdcontroller.h"
 #include "menu_filebrowser.h"
 #include "message_dialog.h"
 #include "nvs_flash.h"
@@ -35,9 +37,6 @@ static QueueHandle_t input_event_queue = NULL;
 static wl_handle_t   wl_handle         = WL_INVALID_HANDLE;
 
 int app_main(void) {
-    // Start the GPIO interrupt service
-    gpio_install_isr_service(0);
-
     // Initialize the Non Volatile Storage service
     esp_err_t res = nvs_flash_init();
     if (res == ESP_ERR_NVS_NO_FREE_PAGES || res == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -47,21 +46,29 @@ int app_main(void) {
     ESP_ERROR_CHECK(res);
 
     // Initialize the Board Support Package
+    // The BSP also installs the GPIO interrupt service and sets up the audio codec and I2S
     const bsp_configuration_t bsp_configuration = {
         .display =
             {
-                .requested_color_format = LCD_COLOR_PIXEL_FORMAT_RGB565,
-                .num_fbs                = 1,
+                .requested_color_format = BSP_DISPLAY_COLOR_FORMAT_16_565RGB,
+                .num_fbs                = 2,  // the PPA draws into one while the other is on screen
             },
     };
     esp_err_t bsp_init_result = bsp_device_initialize(&bsp_configuration);
     ESP_ERROR_CHECK(bsp_init_result);
+
+    // The volume and brightness from the last time
+    kbdLoadSettings();
+    bsp_display_set_backlight_brightness(getBright());
 
     // Initialize the display
     ESP_ERROR_CHECK(display_init());
 
     // Fetch the input event queue
     ESP_ERROR_CHECK(bsp_input_get_queue(&input_event_queue));
+
+    // USB gamepads and keyboards, in the menus and in the game
+    gamepad_start();
 
     // Display welcome message
     pax_buf_t* pax_buf = display_get_pax_buffer();
